@@ -1,0 +1,18 @@
+[
+  {
+    "name": "Clean Oat Bar",
+    "ingredients": ["oats", "dates", "cocoa"],
+    "badges": ["low sugar", "natural"]
+  },
+  {
+    "name": "Budget Choco Bar",
+    "ingredients": ["added sugar", "palm oil", "artificial color"],
+    "badges": []
+  },
+  {
+    "name": "Nutri Seed Bar",
+    "ingredients": ["seeds", "oats", "honey"],
+    "badges": ["natural"]
+  }
+]
+
