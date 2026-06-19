@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 
+from .llm import LLMConfigurationError, LLMRequestError, generate_text
 from .scanner import load_json, scan_product
 
 
@@ -15,11 +16,18 @@ def main() -> None:
     scan.add_argument("product_json")
     scan.add_argument("alternatives_json")
     scan.add_argument("--format", choices=["text", "json"], default="text")
+    scan.add_argument("--llm", action="store_true", help="Add optional Kimi/ZenMux buyer guidance.")
     args = parser.parse_args()
 
-    report = scan_product(load_json(args.product_json), load_json(args.alternatives_json))
+    product = load_json(args.product_json)
+    alternatives = load_json(args.alternatives_json)
+    report = scan_product(product, alternatives)
+    llm_analysis = _optional_llm_analysis(args.llm, product, alternatives, report)
     if args.format == "json":
-        print(json.dumps(report.to_dict(), indent=2))
+        payload = report.to_dict()
+        if llm_analysis:
+            payload["llm_analysis"] = llm_analysis
+        print(json.dumps(payload, indent=2))
         return
 
     print("Product Trust Scanner")
@@ -38,8 +46,38 @@ def main() -> None:
     for alt in report.alternatives:
         print(f"- {alt.name}: {alt.score}/100 ({alt.reason})")
     print(f"\n{report.disclaimer}")
+    if llm_analysis:
+        print("\nKimi Buyer Guidance")
+        print(llm_analysis)
+
+
+def _optional_llm_analysis(
+    enabled: bool,
+    product: dict[str, object],
+    alternatives: list[dict[str, object]],
+    report: object,
+) -> str | None:
+    if not enabled:
+        return None
+    prompt = (
+        "Create consumer-friendly product comparison guidance from this transparent rules-based scan. "
+        "Do not make medical, allergy, or safety guarantees.\n\n"
+        f"PRODUCT:\n{json.dumps(product, indent=2)}\n\n"
+        f"ALTERNATIVES:\n{json.dumps(alternatives, indent=2)}\n\n"
+        f"SCAN REPORT:\n{json.dumps(report.to_dict(), indent=2)}\n\n"
+        "Return: 1) plain-English label explanation, 2) preference match/mismatch summary, "
+        "3) ranked alternative buying guide, 4) questions a user should verify manually. "
+        "Keep the full answer under 350 words with compact bullets."
+    )
+    try:
+        return generate_text(
+            prompt,
+            system="You are a consumer product research assistant. You do not provide medical advice.",
+            max_tokens=6000,
+        )
+    except (LLMConfigurationError, LLMRequestError) as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":
     main()
-
